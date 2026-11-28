@@ -24,4 +24,8 @@ P1 sales: Preserve eight queued approvals; consolidate additional qualified reci
 ## Deferred
 Image-engine experiments, redesigns, hosting migration, new lead-generator architecture and unrelated features.
 
+Fix checkpoint: `c2feaa496e7acdc87cc2f18e8c849c8a9899312b` on the existing release branch. Consolidated local package: `launch/nov28-milestone/acceptance-storage-fixed.zip`, SHA256 `b901a78970fd73e39f4faf047b8041b7f25cc4b4eee6b5251d6ecc03d82f31c9`. User approved restricted one-week Preview bucket access and acceptance-only Netlify settings; private creation/save remains pending.
+
+Public site verified November 28: HTTPS returns 200, apex redirects to www; displayed prices remain $49/$349/$999 and ten-photo language. Approved $39/$299/$499 and 3–10 photos are NOT live.
+
 Current defect evidence: `launch/nov28-milestone/actual-bucket-preflight-headers.txt`, `actual-bucket-preflight-body.txt`, `cors-preflight-headers.txt`, `storage-isolation-before.txt`, `storage-isolation-after.txt`. No Production change; no processing or charge. Secure delivery and real seven-photo acceptance NOT RUN.
