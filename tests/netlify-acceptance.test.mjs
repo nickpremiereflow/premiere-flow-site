@@ -5,6 +5,7 @@ import {engineConfiguration} from '../server/engine-configuration.mjs';
 const id='6b000f3b2641acc872827bbe',origin=`https://${id}--spectacular-paletas-1807b2.netlify.app`;
 const context={site:{id:'6713e63f-8767-4448-85bc-e6f10519ad8c'},deploy:{id,published:false,context:'production'},ip:'192.0.2.5'};
 const env={PF_ACCEPTANCE_ENABLED:'true',PF_ACCEPTANCE_ORIGIN:origin,DATABASE_URL:'postgresql://live:password@ep-production.neon.tech/neondb?sslmode=require',PF_ACCEPTANCE_DATABASE_URL:'postgresql://test:password@ep-acceptance.neon.tech/neondb?sslmode=require',PF_ACCEPTANCE_DATABASE_HOST:'ep-acceptance.neon.tech',PF_ACCEPTANCE_ACCOUNT:'PF-fd4922ea-edcf-4c88-8d64-cdce403c21e2',PF_ACCEPTANCE_EMAIL:'nick+pf-purchase-20261110@premiereflow.com',PF_ACCEPTANCE_STRIPE_KEY:'rk_test_example',PF_ACCEPTANCE_STRIPE_WEBHOOK_SECRET:'whsec_acceptance',PF_ACCEPTANCE_STRIPE_ACCOUNT_ID:'acct_1TJRkSQ1gwBn4sp5',PF_ACCEPTANCE_STRIPE_PRICES:JSON.stringify({upgrade:'price_testSingle',partner:'price_testPartner',unlimited:'price_testUnlimited'}),PF_ACCEPTANCE_MAKE_ENGINE_URL:'https://hook.us2.make.com/acceptanceengine',PF_ACCEPTANCE_MAKE_SERVICES_URL:'https://hook.us2.make.com/acceptanceservices',PF_MAKE_ENGINE_URL:'https://hook.us2.make.com/productionengine',PF_MAKE_SERVICES_URL:'https://hook.us2.make.com/productionservices',PF_ACCEPTANCE_AUTH_SECRET:'a'.repeat(32),PF_ACCEPTANCE_CRON_SECRET:'c'.repeat(32),STRIPE_SECRET_KEY:'rk_live_neverUse',PF_INSTANTLY_API_KEY:'neverInherit',PF_PREVIEW_SERVICE_ACCESS:'oidc'};
+Object.assign(env,{PF_R2_ACCOUNT_ID:'1'.repeat(32),PF_R2_BUCKET:'premiereflow-production-media',PF_R2_ACCESS_KEY_ID:'2'.repeat(32),PF_R2_SECRET_ACCESS_KEY:'3'.repeat(40),PF_ACCEPTANCE_R2_ACCOUNT_ID:'1'.repeat(32),PF_ACCEPTANCE_R2_BUCKET:'premiereflow-preview-media',PF_ACCEPTANCE_R2_ACCESS_KEY_ID:'4'.repeat(32),PF_ACCEPTANCE_R2_SECRET_ACCESS_KEY:'5'.repeat(40)});
 const req=()=>new Request(origin+'/api/account');
 test('exact immutable deployment maps only isolated credentials, test payments, preview storage and no OIDC',()=>{
  const selected=acceptanceContext(req(),env,context);assert.ok(selected);
@@ -27,4 +28,14 @@ test('raw callback body and cookies survive while spoofed proxy and OIDC headers
  const response=await forwardAcceptance(new Request(origin+'/api/stripe/webhook',{method:'POST',body,headers:{cookie:'session=private','stripe-signature':'signature','x-real-ip':'spoof','x-forwarded-for':'spoof','x-vercel-trusted-oidc-idp-token':'spoof'}}),context,env,async config=>async r=>{calls++;assert.equal(await r.text(),body);assert.equal(r.headers.get('cookie'),'session=private');assert.equal(r.headers.get('stripe-signature'),'signature');assert.equal(r.headers.get('x-real-ip'),context.ip);assert.equal(r.headers.get('x-forwarded-for'),null);assert.equal(r.headers.get('x-vercel-trusted-oidc-idp-token'),null);return new Response('ok');});
  assert.equal(response.status,200);assert.equal(calls,1);
  assert.equal((await forwardAcceptance(req(),context,{...env,PF_ACCEPTANCE_ENABLED:'false'},()=>{throw Error('must not create portal')})).status,503);
+});
+
+test('acceptance uploads use only the dedicated Preview bucket and credentials',()=>{
+ const mapped=acceptanceContext(req(),env,context).env;
+ assert.equal(mapped.PF_R2_BUCKET,'premiereflow-preview-media');
+ assert.equal(mapped.PF_R2_ACCESS_KEY_ID,env.PF_ACCEPTANCE_R2_ACCESS_KEY_ID);
+ assert.equal(mapped.PF_R2_SECRET_ACCESS_KEY,env.PF_ACCEPTANCE_R2_SECRET_ACCESS_KEY);
+ for(const change of [{PF_ACCEPTANCE_R2_BUCKET:env.PF_R2_BUCKET},{PF_ACCEPTANCE_R2_BUCKET:''},{PF_ACCEPTANCE_R2_ACCOUNT_ID:''},{PF_ACCEPTANCE_R2_ACCESS_KEY_ID:''},{PF_ACCEPTANCE_R2_ACCESS_KEY_ID:env.PF_R2_ACCESS_KEY_ID},{PF_ACCEPTANCE_R2_SECRET_ACCESS_KEY:''},{PF_ACCEPTANCE_R2_SECRET_ACCESS_KEY:env.PF_R2_SECRET_ACCESS_KEY}]){
+  assert.equal(acceptanceContext(req(),{...env,...change},context),null);
+ }
 });

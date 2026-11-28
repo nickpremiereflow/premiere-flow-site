@@ -27,12 +27,21 @@ export function acceptanceContext(request,env,context,{onReject=()=>{}}={}){
  if(!['upgrade','partner','unlimited'].every(k=>/^price_[A-Za-z0-9]+$/.test(prices?.[k]||''))||new Set(Object.values(prices)).size!==3)return reject('test Stripe price identifiers');
  if(!hook(env.PF_ACCEPTANCE_MAKE_ENGINE_URL)||!hook(env.PF_ACCEPTANCE_MAKE_SERVICES_URL)||env.PF_ACCEPTANCE_MAKE_ENGINE_URL===env.PF_MAKE_ENGINE_URL||env.PF_ACCEPTANCE_MAKE_SERVICES_URL===env.PF_MAKE_SERVICES_URL)return reject('isolated Make destinations');
  if(!env.PF_ACCEPTANCE_AUTH_SECRET||env.PF_ACCEPTANCE_AUTH_SECRET.length<32||env.PF_ACCEPTANCE_AUTH_SECRET===env.BETTER_AUTH_SECRET||!env.PF_ACCEPTANCE_CRON_SECRET||env.PF_ACCEPTANCE_CRON_SECRET.length<32||env.PF_ACCEPTANCE_CRON_SECRET===env.CRON_SECRET)return reject('isolated authentication secrets');
+ // A Preview runtime flag does not select a Preview bucket. Never inherit the
+ // live bucket/key pair: CORS and credential scope must match isolated storage.
+ if(!/^[a-f0-9]{32}$/.test(env.PF_ACCEPTANCE_R2_ACCOUNT_ID||'')||
+    env.PF_ACCEPTANCE_R2_BUCKET!=='premiereflow-preview-media'||
+    env.PF_ACCEPTANCE_R2_BUCKET===env.PF_R2_BUCKET||
+    !/^[A-Za-z0-9]{20,128}$/.test(env.PF_ACCEPTANCE_R2_ACCESS_KEY_ID||'')||
+    env.PF_ACCEPTANCE_R2_ACCESS_KEY_ID===env.PF_R2_ACCESS_KEY_ID||
+    !env.PF_ACCEPTANCE_R2_SECRET_ACCESS_KEY||env.PF_ACCEPTANCE_R2_SECRET_ACCESS_KEY.length<32||
+    env.PF_ACCEPTANCE_R2_SECRET_ACCESS_KEY===env.PF_R2_SECRET_ACCESS_KEY)return reject('isolated Preview storage');
  // Deliberately construct a whitelist. Never inherit live Stripe keys, production Make
  // destinations, broad CRM credentials, or Vercel transport identity from process.env.
  const mapped={VERCEL_ENV:'preview',VERCEL_URL:new URL(origin).host,PF_SITE_URL:origin,PF_DATA_AUTHORITY:'neon',PF_STORAGE_PROVIDER:'r2',PF_STRIPE_MODE:'test',PF_ENGINE_MODE:'neon_netlify_acceptance',PF_ENGINE_ACCEPTANCE_ACCOUNT:env.PF_ACCEPTANCE_ACCOUNT,PF_ACCEPTANCE_EMAIL:acceptanceEmail,
  DATABASE_URL:env.PF_ACCEPTANCE_DATABASE_URL,STRIPE_SECRET_KEY:env.PF_ACCEPTANCE_STRIPE_KEY,STRIPE_WEBHOOK_SECRET:env.PF_ACCEPTANCE_STRIPE_WEBHOOK_SECRET,PF_STRIPE_ACCOUNT_ID:env.PF_ACCEPTANCE_STRIPE_ACCOUNT_ID,PF_STRIPE_TEST_PRICES:JSON.stringify(prices),PF_STRIPE_WEBHOOK_ENABLED:'true',PF_CHECKOUT_ENABLED:'true',PF_SUBMISSIONS_ENABLED:env.PF_ACCEPTANCE_PROCESSING_ENABLED==='true'?'true':'false',
  BETTER_AUTH_SECRET:env.PF_ACCEPTANCE_AUTH_SECRET,CRON_SECRET:env.PF_ACCEPTANCE_CRON_SECRET,PF_MAKE_ENGINE_URL:env.PF_ACCEPTANCE_MAKE_ENGINE_URL,PF_MAKE_SERVICES_URL:env.PF_ACCEPTANCE_MAKE_SERVICES_URL};
- for(const k of ['PF_R2_ACCOUNT_ID','PF_R2_BUCKET','PF_R2_ACCESS_KEY_ID','PF_R2_SECRET_ACCESS_KEY'])mapped[k]=env[k];
+ for(const k of ['ACCOUNT_ID','BUCKET','ACCESS_KEY_ID','SECRET_ACCESS_KEY'])mapped['PF_R2_'+k]=env['PF_ACCEPTANCE_R2_'+k];
  return {origin,env:mapped};
 }
 export async function forwardAcceptance(request,context,env,getAcceptancePortal){

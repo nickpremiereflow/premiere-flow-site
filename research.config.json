@@ -1,0 +1,29 @@
+{
+  "limits": {
+    "concurrency": 3,
+    "contactBudgetMs": 180000,
+    "leaseMs": 240000,
+    "deepRetry": false,
+    "deepBudgetMs": 360000,
+    "domainIntervalMs": 3000,
+    "cacheMs": 86400000,
+    "verificationDays": 7,
+    "qualificationDays": 14,
+    "dailyBudgetMicros": 0,
+    "maxPages": 8
+  },
+  "matrix": {
+    "territories": [
+      {"kind":"city","name":"Hartford","region":"CT"},
+      {"kind":"city","name":"New Britain","region":"CT"},
+      {"kind":"city","name":"Wethersfield","region":"CT"},
+      {"kind":"county","name":"Hartford County","region":"CT"}
+    ],
+    "keywords": ["used car dealers", "independent auto sales", "pre-owned vehicles"],
+    "maxResults": 50,
+    "enrichEmails": false
+  },
+  "sources": [],
+  "registryCities": ["Hartford", "New Britain"],
+  "maxJobs": 30
+}
