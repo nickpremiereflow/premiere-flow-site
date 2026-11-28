@@ -22,3 +22,13 @@ test('ZIP bounds stop an oversized package and dashboard inline scripts remain v
  const html=await readFile(new URL('../dashboard/index.html',import.meta.url),'utf8');
  for(const [,source]of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))new Script(source);
 });
+test('duplicate source files are rejected before upload, processing or credit use',async()=>{
+ const {uploadFiles}=await import('../dashboard/media-client.mjs');
+ const file=new File([new Uint8Array([1,2,3])],'photo.jpg',{type:'image/jpeg'});
+ let calls=0;
+ await assert.rejects(()=>uploadFiles([file,file,file],{request:async()=>{calls++;}}),/Duplicate photos/);
+ assert.equal(calls,0);
+});
+test('listing packages support every paid count and single-photo demos stay independent',()=>{
+ for(const n of [1,3,5,7,8,10])assert.ok(zipFromFiles(Array.from({length:n},(_,i)=>({name:'photo-'+i+'.jpg',bytes:new Uint8Array([i+1])}))).size>0);
+});

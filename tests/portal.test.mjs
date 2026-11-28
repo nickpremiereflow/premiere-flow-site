@@ -9,7 +9,7 @@ import { fixture, origin } from './auth-fixture.mjs';
 const jobA='ee40b0c3-edb7-481a-8dae-003e51c40d33';
 const jobB='be40b0c3-edb7-481a-8dae-003e51c40d33';
 const freshJob='ce40b0c3-edb7-481a-8dae-003e51c40d33';
-async function portalFixture({applicationMode=false,payments,media}={}) {
+async function portalFixture({applicationMode=false,payments,checkoutEnabled,media}={}) {
   const f=await fixture();
   await f.setup(); await f.setup('account-b@example.test');
   const cookies={a:await f.signIn(),b:await f.signIn('account-b@example.test')};
@@ -42,7 +42,7 @@ async function portalFixture({applicationMode=false,payments,media}={}) {
     return {success:true,status:audience==='engine'?'queued':undefined,jobId:payload.jobId};
   };
   const applicationData=applicationMode?{read:async account=>data[account.accountId],write:async(account,action,payload)=>{calls.push({audience:'neon',payload:{...payload,action,accountId:account.accountId}});return {success:true};}}:undefined;
-  const handler=createPortal({auth:f.auth,repository,bridge,baseURL:origin,ensureExistingAccount:async()=>{},applicationData,payments,media,submissionsEnabled:true});
+  const handler=createPortal({auth:f.auth,repository,bridge,baseURL:origin,ensureExistingAccount:async()=>{},applicationData,payments,checkoutEnabled,media,submissionsEnabled:true});
   const call=(path,{body,cookie=cookies.a,method=body?'POST':'GET',requestOrigin=origin}={})=>handler(new Request(origin+path,{
     method,headers:{...(cookie?{cookie}:{}),...(body?{'content-type':'application/json',origin:requestOrigin}:{}),'x-real-ip':'192.0.2.14'},body:body?JSON.stringify(body):undefined
   }));
@@ -221,6 +221,23 @@ test('Neon account path keeps session ownership, preserves empty accounts, and n
   f.database.close();
 });
 
+
+test('pausing new checkouts keeps payment event handling and purchase status available',async t=>{
+  const calls=[];
+  const payments={
+    checkout:()=>assert.fail('A paused checkout cannot create a Stripe session'),
+    webhook:async request=>{calls.push(await request.json());return Response.json({accepted:true});},
+    status:async id=>{calls.push(id);return Response.json({ready:true});}
+  };
+  const f=await portalFixture({payments,checkoutEnabled:false});
+  t.after(()=>f.database.close());
+  for(const cookie of ['',f.cookies.a]) {
+    assert.equal((await f.call('/api/checkout',{cookie,body:{offer:'partner'}})).status,503);
+  }
+  assert.equal((await f.call('/api/stripe/webhook',{cookie:'',body:{id:'event-fixture'}})).status,200);
+  assert.equal((await f.call('/api/checkout/status?session_id=cs_fixture',{cookie:''})).status,200);
+  assert.deepEqual(calls,[{id:'event-fixture'},'cs_fixture']);
+});
 
 test('Checkout owner comes from the session and rejects a caller-supplied account',async()=>{
   const received=[];

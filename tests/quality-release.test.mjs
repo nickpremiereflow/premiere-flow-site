@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {qualityRelease,qualityChecks} from '../server/quality-release.mjs';
+const receipt=()=>({reviewer:'nick@premiereflow.com',reviewedAt:'2026-11-19T20:00:00Z',expectedCount:10,images:Array.from({length:10},(_,ordinal)=>({ordinal,sourceSha256:'a'.repeat(64),outputSha256:'b'.repeat(64),automatedQA:'PASS',checks:Object.fromEntries(qualityChecks.map(k=>[k,'PASS']))}))});
+test('ten exact-image review decisions are required',()=>{assert.equal(qualityRelease(receipt()).deliverable,true);const r=receipt();r.images.pop();assert.equal(qualityRelease(r).deliverable,false);});
+test('every identity or realism defect blocks entire package despite model PASS',()=>{for(const key of qualityChecks)for(const value of ['FAIL','REVIEW',undefined]){const r=receipt();r.images[4].checks[key]=value;assert.equal(qualityRelease(r).deliverable,false,key);}});
+test('model fail, missing source binding, sequence corruption and missing owner review hold delivery',()=>{for(const mutate of [r=>r.images[1].automatedQA='FAIL',r=>r.images[1].sourceSha256='',r=>r.images[1].ordinal=0,r=>r.reviewer='other@example.com',r=>r.reviewedAt='']){const r=receipt();mutate(r);assert.equal(qualityRelease(r).deliverable,false);}});

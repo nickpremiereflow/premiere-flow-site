@@ -1,0 +1,23 @@
+[build]
+  command = "node netlify/bind-acceptance-deploy.mjs && node netlify/verify-acceptance.mjs && node netlify/verify-human-review.mjs && node netlify/verify-production.mjs && node netlify/verify-cutover-services.mjs && node netlify/verify-payment-access.mjs && node netlify/verify-admin-pilot.mjs && node netlify/verify-founder-hub.mjs && node netlify/verify-research.mjs && node netlify/verify-apify.mjs && node scripts/build-static.mjs"
+  publish = "public"
+  functions = "netlify/functions"
+[build.environment]
+  NODE_VERSION = "24"
+[functions]
+  node_bundler = "esbuild"
+  external_node_modules = ["pg","better-auth","stripe","@vercel/oidc"]
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "same-origin"
+[[headers]]
+  for = "/setup/*"
+  [headers.values]
+    Referrer-Policy = "no-referrer"
+[[headers]]
+  for = "/api/*"
+  [headers.values]
+    Cache-Control = "no-store"

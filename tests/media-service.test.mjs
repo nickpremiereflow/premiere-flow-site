@@ -9,13 +9,14 @@ import {imagePreflight} from '../server/listing-import.mjs';
 const origin='https://www.premiereflow.com',groupId='a0000000-0000-4000-8000-000000000001',jobId='b0000000-0000-4000-8000-000000000001',objectId='c0000000-0000-4000-8000-000000000001';
 const token='z'.repeat(43),account={accountId:'PF-A',userId:'user-a'},url=origin+'/api/media/groups/'+groupId+'~1/';
 const bytes=await readFile(new URL('../exterior-before.png',import.meta.url)),sha=createHash('sha256').update(bytes).digest('hex');
-function fixture({kind='generated',groupState='sealed',state='verified',claimed=true,etag='"one"',returnedBytes=bytes,sourceUrl=url,readLegacy}={}){
+function fixture({released=true,kind='generated',groupState='sealed',state='verified',claimed=true,etag='"one"',returnedBytes=bytes,sourceUrl=url,readLegacy}={}){
  const g={group_id:groupId,account_id:'PF-A',namespace:'production',kind,state:groupState,expected_files:1,canonical_url:url,job_id:jobId,attempt:1};
  const row={object_id:objectId,group_id:groupId,account_id:'PF-A',role:kind,ordinal:0,state,declared_mime:'image/png',byte_size:bytes.length,allocated_bytes:bytes.length,sha256:sha,etag:'"one"',object_key:'v1/production/'+objectId};
  const reads=[],writes=[];
  const database={query:async(sql,args)=>{
   let result=[];
   if(sql.includes('SELECT j.*')){if(claimed&&args[0]===jobId&&args[1]===1&&args[2]===digest(token))result=[{job_id:jobId,account_id:'PF-A',expected_images:1,source_url:sourceUrl}];}
+  else if(sql.includes('SELECT j.job_id')){if(released)result=[{job_id:jobId}];}
   else if(sql.includes('SELECT * FROM pf_media_group WHERE group_id')){if(args[0]===groupId&&args[1]==='PF-A'&&args[2]==='production')result=[g];}
   else if(sql.includes('SELECT * FROM pf_media_object WHERE group_id')){if(args[0]===groupId)result=kind==='source'?[row,{...row,object_id:'d0000000-0000-4000-8000-000000000001',role:'source_preview',declared_mime:'image/jpeg'}]:[row];}
   else if(sql.includes('SELECT o.*')){if(args[0]===objectId&&args[1]==='PF-A'&&kind==='logo')result=[row];}
@@ -85,4 +86,11 @@ test('historical source photos remain readable for the same claimed job without 
  const file=await f.media.engineMedia({ticket:token,jobId,attempt:1,action:'source',ordinal:0});
  assert.equal(file.sourceUrl,'https://5zzyp2gsg2.ucarecd.net/'+objectId+'/-/preview/1920x1080/-/format/jpeg/-/quality/lightest/image.jpg');
  assert.equal(f.writes.length,0);assert.equal(f.reads.length,0);assert.equal(reads.length,2);
+});
+
+test('unreviewed generated images cannot obtain individual or ZIP download URLs',async()=>{
+ const f=fixture({released:false});
+ await assert.rejects(f.media.assetAccess(account,url+'nth/0/'));
+ await assert.rejects(f.media.downloadManifest(account,url));
+ assert.equal(f.reads.length,0);
 });

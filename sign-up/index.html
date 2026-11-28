@@ -158,35 +158,30 @@
         <div class="pkg-card">
             <div class="pkg-header-row">
                 <div class="pkg-title-area">
-                    <span class="pkg-title shimmer">$49 - The Upgrade</span>
+                    <span class="pkg-title shimmer">$39 - Single Listing</span>
                     <span class="fee-label">ONE TIME FEE</span>
                 </div>
                 <button class="select-btn" onclick="handleSelection('upgrade')">Select</button>
             </div>
             <ul class="pkg-list">
                 <li><span><span class="bullet-highlight">1</span> Single Listing Upgrade</span></li>
-                <li><span>10 Upgraded Listing Photos</span></li>
+                <li><span>3–10 Upgraded Listing Photos</span></li>
                 <li><span>Background Replacement & Improved Lighting</span></li>
             </ul>
-            <div class="addon-section">
-                <label class="addon-label">
-                    <input type="checkbox" id="branding-check"> 
-                    <span>ADD DEALER BRANDING & SHOWROOM CUSTOMIZATION (+$20)</span>
-                </label>
-            </div>
+<p>Optional dealer branding included.</p>
         </div>
 
         <div class="pkg-card">
             <div class="pkg-header-row">
                 <div class="pkg-title-area">
-                    <span class="pkg-title">$349 - The Partner Pack</span>
+                    <span class="pkg-title">$299 - The Partner Pack</span>
                     <span class="fee-label">ONE TIME FEE</span>
                 </div>
                 <button class="select-btn" onclick="handleSelection('partner')">Select</button>
             </div>
             <ul class="pkg-list">
                 <li><span><span class="bullet-highlight">10</span> Individual Listing Upgrades</span></li>
-                <li><span>10 Upgraded Photos Per Listing</span></li>
+                <li><span>3–10 Upgraded Photos Per Listing</span></li>
                 <li><span>Background Replacement & Improved Lighting</span></li>
                 <li><span>Dealer Branding & Showroom Customization</span></li>
             </ul>
@@ -195,14 +190,14 @@
         <div class="pkg-card">
             <div class="pkg-header-row">
                 <div class="pkg-title-area">
-                    <span class="pkg-title">$999<span class="pkg-period">/mo</span> - The Unlimited Pack</span>
-                    <span class="fee-label">RECURRING MONTHLY FEE</span>
+                    <span class="pkg-title">$499<span class="pkg-period">/mo</span> - The Unlimited Pack</span>
+                    <span class="fee-label">AUTO-RENEWS MONTHLY UNTIL CANCELED</span>
                 </div>
                 <button class="select-btn" onclick="handleSelection('unlimited')">Select</button>
             </div>
             <ul class="pkg-list">
-                <li><span><span class="bullet-highlight">Unlimited</span> Listing Upgrades</span></li>
-                <li><span>10 Upgraded Photos Per Listing</span></li>
+                <li><span><span class="bullet-highlight">Unlimited</span> Listing Upgrades — cancel at the end of your paid period</span></li>
+                <li><span>3–10 Upgraded Photos Per Listing</span></li>
                 <li><span>Background Replacement & Improved Lighting</span></li>
                 <li><span>Dealer Branding & Showroom Customization</span></li>
                 <li><span>Priority Queue-Jump Processing</span></li>
@@ -221,7 +216,7 @@
             if (checkoutPending) return;
             const brandingCheck = document.getElementById('branding-check');
             const brandingChecked = brandingCheck ? brandingCheck.checked : false;
-            const offer = plan === 'upgrade' && brandingChecked ? 'branding' : plan;
+            const offer = plan;
             const status = document.getElementById('checkout-status');
             checkoutPending = true;
             document.querySelectorAll('.select-btn').forEach(button => button.disabled = true);

@@ -5,7 +5,7 @@ import {makeBridge} from '../server/make.mjs';
 
 const account={userId:'controlled-user',accountId:'controlled-account',email:'controlled@example.com'};
 const jobId='c0000000-0000-4000-8000-000000000008';
-const input={action:'submit',jobId,vehicleName:'Controlled vehicle',showroomColor:'White (default)',logoPlacement:'No Logo',thumbnail:'',uploadcareUrl:'https://5zzyp2gsg2.ucarecd.net/'+jobId+'~1/'};
+const input={action:'submit',jobId,vehicleName:'Controlled vehicle',showroomColor:'White (default)',logoPlacement:'No Logo',thumbnail:'',uploadcareUrl:'https://5zzyp2gsg2.ucarecd.net/'+jobId+'~3/'};
 const token='a'.repeat(43);
 
 function fixture({owned=false,transportFailure=false,uploadFailure=false,status='ACCEPTED',notification=null,job=null,emailFailure=false}={}) {

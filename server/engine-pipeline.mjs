@@ -51,6 +51,10 @@ export function enginePipeline({database,accounts,bridge,uploads,baseURL,accepta
         return {delivered:false,superseded:true};
       }
       const completed=job.status==='COMPLETED';
+      if(completed&&job.review_required){
+        const {rows:[gate]}=await database.query('SELECT pf_review_complete($1,$2) AS ready',[job.job_id,job.attempt_count]);
+        if(!gate?.ready)throw new Error('Human approval is missing or stale');
+      }
       const result=await bridge('services',{action:'email',commandId,email:job.email,
         subject:completed?'Your showroom images are ready — '+job.vehicle_name:'Your PremiereFlow listing needs attention',
         html:`<p>${completed?'Your showroom images for <strong>'+escapeHtml(job.vehicle_name)+'</strong> are ready.':'We could not finish <strong>'+escapeHtml(job.vehicle_name)+'</strong>. Your listing credit has been released.'}</p><p><a href="${escapeHtml(baseURL)}/dashboard/">${completed?'View images and download your package':'Open your listing for details and retry instructions'}</a></p><p>PremiereFlow<br>info@premiereflow.com</p>`});

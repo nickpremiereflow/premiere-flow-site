@@ -109,14 +109,23 @@ export function mediaService(database,store,baseURL,{now=Date.now,readLegacy=rea
  async function file(account,value) {
   const p=parseMediaUrl(baseURL,value);await ownedGroup(account,mediaGroupUrl(baseURL,p.groupId,p.count),'logo');return p.url;
  }
+ async function released(group) {
+  if(group.kind!=='generated')return;
+  const {rows:[job]}=await database.query(`SELECT j.job_id FROM pf_job j WHERE j.job_id=$1 AND j.account_id=$2
+   AND j.attempt_count=$3 AND j.status='COMPLETED' AND j.output_url=$4
+   AND (NOT j.review_required OR pf_review_complete(j.job_id,j.attempt_count))`,[group.job_id,group.account_id,group.attempt,group.canonical_url]);
+  if(!job)throw denied();
+ }
  async function assetAccess(account,value,{attachment=false,original=false}={}) {
   const p=parseMediaUrl(baseURL,value),{group:g,files}=await ownedGroup(account,mediaGroupUrl(baseURL,p.groupId,p.count));
+  await released(g);
   const role=g.kind==='source'&&!original?'source_preview':g.kind;
   const row=files.find(f=>f.role===role&&f.ordinal===p.ordinal);if(!row)throw denied();
   return store.download(row.object_key,{attachment,filename:(g.kind==='generated'?'staged-':'photo-')+(p.ordinal+1)+'.'+mimeExtension(row.declared_mime)});
  }
  async function downloadManifest(account,value) {
   const {group:g,files}=await ownedGroup(account,value);
+  await released(g);
   return {count:g.expected_files,files:await Promise.all(files.filter(f=>f.role===g.kind).map(async row=>({name:'image-'+(row.ordinal+1)+'.'+mimeExtension(row.declared_mime),bytes:Number(row.byte_size),...await store.download(row.object_key,{attachment:true,expiry:900,filename:'image-'+(row.ordinal+1)+'.'+mimeExtension(row.declared_mime)})})))};
  }
  async function engineContext(ticket,jobId,attempt) {
@@ -127,7 +136,7 @@ export function mediaService(database,store,baseURL,{now=Date.now,readLegacy=rea
   if(!job)throw denied();return job;
  }
  async function engineMedia(input) {
-  onlyKeys(input,['ticket','jobId','attempt','action','ordinal','mime','encodedLength','tail','objectId','files','groupId']);
+  onlyKeys(input,['ticket','jobId','attempt','action','ordinal','mime','encodedLength','tail','objectId','files','groupId','qaText']);
   const job=await engineContext(input.ticket,input.jobId,input.attempt),owner=job.account_id;
   if(input.action==='sources'||input.action==='source'){
    // Read-only compatibility for same-job retries using historical source photos.
@@ -151,6 +160,33 @@ export function mediaService(database,store,baseURL,{now=Date.now,readLegacy=rea
    // Sign immediately before this image is processed, not once for the entire
    // sequential batch; later images must not inherit expired URLs.
    return {sourceUrl:(await store.download(f.object_key,{attachment:true,filename:'source-'+(f.ordinal+1)+'.jpg'})).url};
+  }
+  if(input.action==='qa'){
+   if(!MEDIA_ID.test(input.objectId||'')||typeof input.qaText!=='string'||input.qaText.length>4000)throw conflict();
+   const text=input.qaText.trim(),status=text==='PASS'?'PASS':text.startsWith('FAIL')?'FAIL':'REVIEW';
+   const qa={status,notes:text,scope:'per_image',model:'existing_make_qa'};
+   await transaction(database,async client=>{
+    await client.query('SELECT 1 FROM pf_customer WHERE account_id=$1 FOR UPDATE',[owner]);
+    const active=await client.query(`SELECT 1 FROM pf_job j JOIN pf_engine_dispatch d USING(job_id)
+      WHERE j.job_id=$1 AND j.attempt_count=$2 AND d.attempt=$2 AND d.claimed_ticket_hash=$3
+      AND j.status='PROCESSING' AND d.state='claimed' AND d.claimed_at>now()-interval '2 hours'`,[job.job_id,input.attempt,digest(input.ticket)]);
+    if(!active.rowCount)throw denied();
+    const {rowCount}=await client.query(`UPDATE pf_media_object o SET automated_qa=$5::jsonb FROM pf_media_group g
+     WHERE o.group_id=g.group_id AND o.object_id=$1 AND g.account_id=$2 AND g.job_id=$3 AND g.attempt=$4
+      AND o.role='generated' AND o.state='verified' AND (o.automated_qa IS NULL OR o.automated_qa=$5::jsonb)`,
+     [input.objectId,owner,job.job_id,input.attempt,JSON.stringify(qa)]);
+    if(rowCount!==1)throw conflict();
+    const saved=await client.query(`INSERT INTO pf_image_review(job_id,attempt,ordinal,source_object,source_sha256,output_object,output_sha256,automated_qa)
+     SELECT $1,$2,o.ordinal,s.object_id,s.sha256,o.object_id,o.sha256,o.automated_qa
+     FROM pf_media_object o JOIN pf_media_group sg ON sg.canonical_url=$3 AND sg.account_id=$4
+     JOIN pf_media_object s ON s.group_id=sg.group_id AND s.ordinal=o.ordinal AND s.role='source' AND s.state='verified'
+     WHERE o.object_id=$5 ON CONFLICT(job_id,attempt,ordinal) DO UPDATE SET automated_qa=EXCLUDED.automated_qa
+     WHERE pf_image_review.source_sha256=EXCLUDED.source_sha256 AND pf_image_review.output_sha256=EXCLUDED.output_sha256
+      AND pf_image_review.source_object=EXCLUDED.source_object AND pf_image_review.output_object=EXCLUDED.output_object
+      AND pf_image_review.automated_qa=EXCLUDED.automated_qa RETURNING job_id`,[job.job_id,input.attempt,job.source_url,owner,input.objectId]);
+    if(saved.rowCount!==1)throw conflict();
+   });
+   return {recorded:true,status};
   }
   if(input.action==='prepare'){
    const size=generatedSize(input.encodedLength,input.tail);

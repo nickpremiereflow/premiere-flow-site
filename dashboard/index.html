@@ -375,7 +375,7 @@
                     <span id="profile-credits-display" style="font-size: 16px; font-weight: 900; color: #fff;">---</span> 
                 </div> 
 
-                <button class="btn-main" onclick="signOut()" style="background: transparent; border: 1px solid #222; color: #888; font-size: 11px;">Log Out</button> 
+                <a class="btn-main" href="https://billing.stripe.com/p/login/8x2cN6dnR9gdcLcaAJbV600">Manage subscription securely with Stripe</a><button class="btn-main" onclick="signOut()" style="background: transparent; border: 1px solid #222; color: #888; font-size: 11px;">Log Out</button> 
             </div> 
             
             <div class="card"> 
@@ -880,6 +880,20 @@
                 input.accept=kind==='source'?'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif':'image/png,image/jpeg,image/webp';
                 input.setAttribute('aria-label',label);input.style.cssText='width:100%;padding:16px;border:1px dashed #555;border-radius:10px;color:#fff;box-sizing:border-box';
                 status.setAttribute('role','status');status.style.cssText='font-size:13px;color:#c5a059;line-height:1.5';hidden.after(input,status);
+                if(kind==='source'){
+                    const camera=document.createElement('input'),take=document.createElement('button');
+                    camera.type='file';camera.accept='image/*';camera.setAttribute('capture','environment');camera.hidden=true;
+                    take.type='button';take.textContent='Take a vehicle photo';take.className='btn-split';
+                    take.addEventListener('click',()=>{if(!photoUploadInFlight)camera.click();});
+                    camera.addEventListener('change',()=>{
+                        if(!camera.files.length||photoUploadInFlight)return;
+                        const selection=new DataTransfer();
+                        for(const f of [...input.files,...camera.files])selection.items.add(f);
+                        if(selection.files.length>10){status.textContent='A listing accepts up to 10 photos.';camera.value='';return;}
+                        input.files=selection.files;camera.value='';input.dispatchEvent(new Event('change'));
+                    });
+                    input.before(take,camera);status.textContent='Take photos or choose files below. Submit 3–10 distinct photos of the same vehicle; one listing credit covers the complete set.';
+                }
                 input.addEventListener('change',async()=>{
                     if(!input.files.length)return;
                     hidden.value='';
@@ -1072,7 +1086,7 @@
                     actionBtn.style.cursor = 'pointer'; 
                     if (upgradePrompt) upgradePrompt.style.display = 'none'; 
                     
-                    if (isPartner && creditsNum <= 2) { 
+                    if (isPartner && creditsNum <= 3) { 
                         if (lowCreditPrompt) lowCreditPrompt.style.display = 'block'; 
                     } else { 
                         if (lowCreditPrompt) lowCreditPrompt.style.display = 'none'; 
@@ -1228,7 +1242,7 @@
                     const isFailed = FAILED_JOB_STATES.has(rawStatus);
                     const retry = jobRetryState(item);
                     const retryDescription = retry.attempts >= 3 ? 'Maximum attempts reached. Contact support with this Job ID.' : item.nextRetryAt && retry.retryAt > Date.now() ? 'Retry available after ' + formatDate(item.nextRetryAt) + '.' : 'Retry uses this same job and source photos.';
-                    const jobDetails = isFailed ? `<div class="job-details"><p>Processing failed. No credit is permanently used for this failed job.</p><p>${escapeHtml(retryDescription)}</p>${item.error ? `<details><summary>Error details</summary><p>${escapeHtml(item.error)}</p></details>` : ''}<button type="button" class="btn-split" data-retry-job="${escapeHtml(item.jobId || '')}" ${retry.allowed ? '' : 'disabled'}>Retry this job</button></div>` : ACTIVE_JOB_STATES.has(rawStatus) ? '<div class="job-details">Processing images. One credit is reserved; status updates automatically.</div>' : ''; 
+                    const jobDetails = isFailed ? `<div class="job-details"><p>Processing failed. No credit is permanently used for this failed job.</p><p>${escapeHtml(retryDescription)}</p>${item.error ? `<details><summary>Error details</summary><p>${escapeHtml(item.error)}</p></details>` : ''}<button type="button" class="btn-split" data-retry-job="${escapeHtml(item.jobId || '')}" ${retry.allowed ? '' : 'disabled'}>Retry this job</button></div>` : ACTIVE_JOB_STATES.has(rawStatus) ? (item.qaStatus === 'REVIEW' ? '<div class="job-details">Images are awaiting quality review. Downloads remain locked until every submitted image is approved. One listing credit remains reserved.</div>' : '<div class="job-details">Processing images. One credit is reserved; status updates automatically.</div>') : ''; 
                     const isComplete = rawStatus === 'COMPLETED'; 
                     const listingName = item.vehicle || item.name || 'Listing'; 
                     
@@ -1256,7 +1270,7 @@
                                 </div> 
                             </div> 
                             <div class="listing-status-right"> 
-                                <span class="status-badge ${isComplete ? 'status-completed' : isFailed ? 'status-failed' : 'status-progress'}">${escapeHtml(rawStatus)}</span> 
+                                <span class="status-badge ${isComplete ? 'status-completed' : isFailed ? 'status-failed' : 'status-progress'}">${escapeHtml(rawStatus === 'PROCESSING' && item.qaStatus === 'REVIEW' ? 'AWAITING REVIEW' : rawStatus)}</span> 
                                 <button class="listing-menu-btn" data-rename-index="${idx}" data-rename-job="${escapeHtml(item.jobId || '')}" ${JOB_ID_PATTERN.test(item.jobId || '') ? '' : 'disabled'}>⋮</button>
                             </div> 
                         </div> 
@@ -1451,6 +1465,7 @@
             };
             const previous = getPendingJob();
             if (!payload.accountId || !payload.vehicleName || !payload.uploadcareUrl) { setEngineMessage('Load your account, enter a vehicle name, and upload source photos before submitting.'); return; }
+            if (!previous && !/~(?:[3-9]|10)\/$/.test(payload.uploadcareUrl)) { setEngineMessage('Upload 3–10 distinct photos of this vehicle. One listing uses one credit.'); return; }
             if (!previous && userData.tier !== 'Unlimited' && !(Number(userData.credits) > 0)) { setEngineMessage('No available listing credits. Active jobs reserve a credit; failed jobs release it.'); return; }
             const fingerprint = JSON.stringify(payload);
             if (previous && (previous.action !== 'submit' || previous.fingerprint !== fingerprint)) { setEngineMessage('An earlier job is awaiting confirmation. Check its status before creating another submission.'); return; }

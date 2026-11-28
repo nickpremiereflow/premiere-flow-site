@@ -4,7 +4,7 @@ import {engineRequest,engineDispatch} from '../server/engine-dispatch.mjs';
 import {digest} from '../server/repository.mjs';
 
 const account={userId:'fixture-owner',accountId:'PF-ACCEPTANCE-A-20261103',email:'nick+pf-auth-a@premiereflow.com'};
-const input={action:'submit',jobId:'C0000000-0000-4000-8000-000000000008',vehicleName:'Controlled vehicle',assetSource:'Upload',showroomColor:'White (default)',logoPlacement:'No Logo',thumbnail:'',uploadcareUrl:'https://5zzyp2gsg2.ucarecd.net/c0000000-0000-4000-8000-000000000008~1/'};
+const input={action:'submit',jobId:'C0000000-0000-4000-8000-000000000008',vehicleName:'Controlled vehicle',assetSource:'Upload',showroomColor:'White (default)',logoPlacement:'No Logo',thumbnail:'',uploadcareUrl:'https://5zzyp2gsg2.ucarecd.net/c0000000-0000-4000-8000-000000000008~3/'};
 
 test('engine intake uses session identity and rejects forged identity or storage URLs',()=>{
  const request=engineRequest(account,input);
@@ -52,4 +52,9 @@ test('engine claim sends only a token hash to storage and rejects malformed toke
  assert.equal((await store.claim(token,payload)).authorized,true);
  db.query=async()=>({rows:[{result:null}]});
  assert.equal(await store.claim(token,payload),null);
+});
+
+test('paid listings accept 3 through 10 and reject out-of-range counts before credit reservation',()=>{
+ for(const n of [3,4,5,6,7,8,9,10]) assert.ok(engineRequest(account,{...input,uploadcareUrl:input.uploadcareUrl.replace('~3/','~'+n+'/')}));
+ for(const n of [0,1,2,11]) assert.throws(()=>engineRequest(account,{...input,uploadcareUrl:input.uploadcareUrl.replace('~3/','~'+n+'/')}),e=>e.status===400);
 });

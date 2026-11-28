@@ -8,6 +8,8 @@ import {parseMediaUrl} from './media-contract.mjs';
 const colors=new Set(['White (default)','Black','Gold','Red','Blue','Green']);
 const placements=new Set(['No Logo','Bottom Left','Bottom Right','Top Right','Top Left']);
 const errors={
+  LISTING_PHOTO_COUNT_INVALID:[400,'Each listing requires 3–10 distinct photos of the same vehicle.'],
+  DISTINCT_PHOTOS_REQUIRED:[400,'Choose distinct photos of the same vehicle; duplicate uploads are not accepted.'],
   ACCOUNT_UNAVAILABLE:[403,'This account is not accessible.'],
   JOB_NOT_FOUND:[404,'Listing not found.'],
   JOB_CONFLICT:[409,'This Job ID already belongs to a different request.'],
@@ -26,10 +28,13 @@ export function engineRequest(account,input,{mediaBaseURL}={}) {
   if(input.action==='retry') {
     onlyKeys(input,['action','jobId','expectedAttempt']);
     if(!Number.isInteger(input.expectedAttempt)||input.expectedAttempt<1||input.expectedAttempt>2) throw new HttpError(409,'This job is not ready to retry.');
-    return makePayload('engine',{...identity,action:'retry',expectedAttempt:String(input.expectedAttempt)});
+  return makePayload('engine',{...identity,action:'retry',expectedAttempt:String(input.expectedAttempt)});
   }
   onlyKeys(input,['action','jobId','vehicleName','assetSource','showroomColor','logoPlacement','thumbnail','uploadcareUrl']);
   if(input.action!=='submit'||!colors.has(input.showroomColor)||!placements.has(input.logoPlacement)) throw new HttpError(400,'Choose a valid showroom and logo option.');
+  const sourceUrl=mediaBaseURL?parseMediaUrl(mediaBaseURL,input.uploadcareUrl,{group:true}).url:validateImageUrl(input.uploadcareUrl,{group:true});
+  const count=Number(sourceUrl.match(/~(\d+)\/$/)?.[1]);
+  if(!Number.isInteger(count)||count<3||count>10)throw new HttpError(400,'Each listing requires 3–10 distinct photos of the same vehicle.','LISTING_PHOTO_COUNT_INVALID');
   return makePayload('engine',{
     ...identity,action:'submit',vehicleName:shortText(input.vehicleName,160,'Vehicle name'),
     assetSource:typeof input.assetSource==='string'?input.assetSource.slice(0,2000):'',

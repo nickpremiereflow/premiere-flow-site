@@ -24,7 +24,7 @@ export function validateDashboard(data, account) {
   return {success:true, accountId:account.accountId, email:account.email, name:data.name || '', tier:data.tier, credits:unlimited?'Unlimited':Number(data.credits), logo:data.logo || '', listings:data.listings};
 }
 
-export function createPortal({auth, repository, bridge, baseURL, ensureExistingAccount, sendSupport, payments, beforeAccountRead, applicationData, uploads, media, engine, maintenanceSecret, submissionsEnabled = false}) {
+export function createPortal({auth, repository, bridge, baseURL, ensureExistingAccount, sendSupport, payments, checkoutEnabled = Boolean(payments), beforeAccountRead, applicationData, uploads, media, engine, maintenanceSecret, submissionsEnabled = false, acceptanceAccount}) {
   const origin = new URL(baseURL).origin;
   const dashboard = async account => {
     if (applicationData) return validateDashboard(await applicationData.read(account),account);
@@ -133,12 +133,13 @@ export function createPortal({auth, repository, bridge, baseURL, ensureExistingA
       if (path === '/api/checkout' && request.method === 'POST') {
         requireSameOrigin(request,origin);
         await repository.rateLimit('checkout:'+request.headers.get('x-real-ip'),5,60);
-        if (!payments) throw new HttpError(503,'Checkout is not ready.');
+        if (!checkoutEnabled || !payments) throw new HttpError(503,'Checkout is not ready.');
         const body = await readJson(request);
         onlyKeys(body,['offer']);
         const session=await auth.api.getSession({headers:request.headers});
         const account=session?await repository.findByUserId(session.user.id):null;
         if (session && !account) throw new HttpError(403,'Your account is not ready for purchases. Please contact support.','ACCOUNT_NOT_READY');
+        if(acceptanceAccount&&account?.accountId!==acceptanceAccount)throw new HttpError(403,'Acceptance account required.');
         return await payments.checkout(body.offer,account);
       }
       if (path === '/api/checkout/status' && request.method === 'GET') {
@@ -146,6 +147,7 @@ export function createPortal({auth, repository, bridge, baseURL, ensureExistingA
         return await payments.status(url.searchParams.get('session_id'));
       }
       const {account,session} = await requireAccount(auth,repository,request.headers);
+      if(acceptanceAccount&&account.accountId!==acceptanceAccount)throw new HttpError(403,'Acceptance account required.');
       rejectForeignIdentity(Object.fromEntries(url.searchParams),account);
       if (path === '/api/account' && request.method === 'GET') return json(await dashboard(account));
       if(media&&path.startsWith('/api/media/groups/')&&request.method==='GET') {

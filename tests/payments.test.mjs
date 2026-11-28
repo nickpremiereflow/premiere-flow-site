@@ -9,8 +9,8 @@ import {makePayload} from '../server/contracts.mjs';
 
 const secret='whsec_controlled_fixture_only';
 const accountId='acct_controlled';
-const session={id:'cs_live_controlled',status:'complete',payment_status:'paid',livemode:true,mode:'payment',currency:'usd',amount_subtotal:34900,customer:'cus_controlled',customer_details:{email:'New@Example.test',name:'Controlled customer'},metadata:{integration:'pfsecure'},created:1793592000};
-const lines={data:[{quantity:1,amount_subtotal:34900,price:{id:offers.partner.priceId,currency:'usd',unit_amount:34900}}],has_more:false};
+const session={id:'cs_live_controlled',status:'complete',payment_status:'paid',livemode:true,mode:'payment',currency:'usd',amount_subtotal:29900,customer:'cus_controlled',customer_details:{email:'New@Example.test',name:'Controlled customer'},metadata:{integration:'pfsecure'},created:1793592000};
+const lines={data:[{quantity:1,amount_subtotal:29900,price:{id:offers.partner.priceId,currency:'usd',unit_amount:29900}}],has_more:false};
 function fixture() {
   const purchases=new Map();const receipts=new Map();const failures=[];const checkoutRequests=[];let accountReads=0;let customerCalls=0;
   const client={webhooks:Stripe.webhooks,accounts:{retrieve:async()=>{accountReads++;return {id:accountId};}},
@@ -63,7 +63,7 @@ test('failed payment grants nothing; a frontend confirmation visit cannot fulfil
 
 test('each existing public offer opens Stripe Checkout with explicit return routes',async()=>{
   const f=fixture();
-  for(const key of Object.keys(offers)){
+  for(const key of Object.keys(offers).filter(k=>!offers[k].checkoutDisabled)){
     const response=await f.payments.checkout(key);assert.equal(response.status,200);
     const input=f.checkoutRequests.at(-1);
     assert.equal(input.line_items[0].price,offers[key].priceId);
@@ -83,15 +83,15 @@ test('each existing public offer opens Stripe Checkout with explicit return rout
 
 test('Unlimited requires a paid invoice period and expires without granting extra pack credits',()=>{
   const subscription={id:'sub_controlled',livemode:true,customer:'cus_controlled',status:'active',items:{data:[{quantity:1,price:{id:offers.unlimited.priceId}}]}};
-  const invoice={id:'in_controlled',livemode:true,status:'paid',paid:true,amount_paid:99900,parent:{subscription_details:{subscription:'sub_controlled'}},lines:{data:[{pricing:{price_details:{price:offers.unlimited.priceId}},period:{end:2000000000}}]}};
+  const invoice={id:'in_controlled',livemode:true,status:'paid',paid:true,amount_paid:49900,parent:{subscription_details:{subscription:'sub_controlled'}},lines:{data:[{pricing:{price_details:{price:offers.unlimited.priceId}},period:{end:2000000000}}]}};
   const snapshot=subscriptionSnapshot(subscription,invoice,offers,true);
   assert.ok(snapshot.paidThrough);
   assert.equal(subscriptionSnapshot(subscription,{...invoice,status:'open',paid:false},offers,true).paidThrough,null);
   const customer={baseline_total:10,baseline_tier:'Partner Pack'};
   const subscriptions=[{status:'active',paid_through:snapshot.paidThrough}];
-  assert.equal(entitlement(customer,[],subscriptions,offers,1999999999000).totalCredits,'Unlimited');
+  assert.equal(entitlement(customer,[],subscriptions,offers,1999999499000).totalCredits,'Unlimited');
   assert.equal(entitlement(customer,[],subscriptions,offers,2000000001000).totalCredits,'10');
-  assert.equal(entitlement(customer,[{credits:1,price_id:offers.branding.priceId,paid_at:'2026-11-01'}],[],offers).totalCredits,'11');
+  assert.equal(entitlement(customer,[{credits:1,price_id:offers.legacy_branding.priceId,paid_at:'2026-11-01'}],[],offers).totalCredits,'11');
 });
 
 test('a legacy Unlimited label cannot bypass the verified subscription expiry',()=>{
@@ -138,4 +138,12 @@ test('signed-in repeat Checkout uses a stable customer and server-owned account 
 test('verified session metadata is retained, while a payment-link client reference cannot select an account',()=>{
   assert.equal(validatePaidSession({...session,metadata:{integration:'pfsecure',accountId:'PF-Existing'}},lines,offers,true).accountId,'PF-Existing');
   assert.equal(validatePaidSession({...session,client_reference_id:'PF-Foreign'},lines,offers,true).accountId,null);
+});
+
+test('historical prices still fulfill, but cannot open new checkout',async()=>{
+ const old=offers.legacy_partner;
+ const paid=validatePaidSession({...session,amount_subtotal:old.amount},{data:[{quantity:1,amount_subtotal:old.amount,price:{id:old.priceId,currency:'usd',unit_amount:old.amount}}],has_more:false},offers,true);
+ assert.equal(paid.credits,10);
+ await assert.rejects(fixture().payments.checkout('legacy_partner'),e=>e.status===400);
+ await assert.rejects(fixture().payments.checkout('branding'),e=>e.status===400);
 });

@@ -21,6 +21,8 @@ export async function uploadFiles(files,{kind='source',request,progress=()=>{},f
  const selected=Array.from(files);
  if(selected.length<1||selected.length>(kind==='logo'?1:10))throw new Error(kind==='logo'?'Choose one logo.':'Choose 1–10 photos.');
  for(const f of selected)if(f.size<1||f.size>MAX_FILE||!Object.values(extensions).includes(photoMime(f)))throw new Error('Choose JPEG, PNG, WebP or supported phone photos up to 30 MB each.');
+ const fingerprints=await Promise.all(selected.map(async f=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer()))).join(',')));
+ if(new Set(fingerprints).size!==selected.length)throw new Error('Duplicate photos selected. Choose distinct photographs of the same vehicle.');
  const previews=[];
  if(kind==='source')for(let i=0;i<selected.length;i++){progress('Preparing photo '+(i+1)+' of '+selected.length+'…');previews.push(await jpegPreview(selected[i]));}
  const manifest=selected.map((f,i)=>({name:f.name.slice(0,180),mime:photoMime(f),bytes:f.size,...(kind==='source'?{previewBytes:previews[i].size}:{})}));
